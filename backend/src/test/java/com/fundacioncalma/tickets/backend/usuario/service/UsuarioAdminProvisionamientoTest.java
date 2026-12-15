@@ -1,5 +1,6 @@
 package com.fundacioncalma.tickets.backend.usuario.service;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -13,8 +14,12 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.mail.MailSendException;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import com.fundacioncalma.tickets.backend.notification.service.EmailService;
 import com.fundacioncalma.tickets.backend.rrhh.model.Empleado;
 import com.fundacioncalma.tickets.backend.rrhh.repository.EmpleadoRepository;
 import com.fundacioncalma.tickets.backend.rrhh.service.RrhhClientService;
@@ -76,6 +81,22 @@ class UsuarioAdminProvisionamientoTest {
         assertFalse(service.crearAutomaticamente(empleadoId));
         verify(usuarios, never()).saveAndFlush(any(Usuario.class));
         verify(activacion, never()).enviarEnlace(any());
+    }
+
+    @Test
+    void noLanzaExcepcionSiFallaElEnvioDeCorreoDeActivacion() {
+        JavaMailSender mailSender = mock(JavaMailSender.class);
+        org.mockito.Mockito.doThrow(new MailSendException("TLS no válido"))
+                .when(mailSender)
+                .send(any(SimpleMailMessage.class));
+
+        EmailService service = new EmailService(mailSender, "soporte@fundacioncalma.com");
+
+        assertDoesNotThrow(() -> service.enviarEnlaceActivacionCuenta(
+                "empleado@example.org",
+                "Juan",
+                "https://example.com/activar-cuenta?token=abc",
+                24L));
     }
 
     private UsuarioAdminService crearServicio(

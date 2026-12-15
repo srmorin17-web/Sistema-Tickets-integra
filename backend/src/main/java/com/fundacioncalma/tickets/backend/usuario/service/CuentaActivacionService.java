@@ -18,6 +18,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.fundacioncalma.tickets.backend.notification.service.EmailService;
@@ -88,7 +90,23 @@ public class CuentaActivacionService {
                 ? frontendUrl.substring(0, frontendUrl.length() - 1)
                 : frontendUrl;
         String enlace = baseUrl + "/activar-cuenta?token=" + token;
-        emailService.enviarEnlaceActivacionCuenta(cuenta.correo(), cuenta.nombres(), enlace, horas);
+        enviarCorreoActivacionDespuesDeCommit(cuenta.correo(), cuenta.nombres(), enlace, horas);
+    }
+
+    private void enviarCorreoActivacionDespuesDeCommit(String destinatario, String nombre, String enlace, long horas) {
+        Runnable envio = () -> emailService.enviarEnlaceActivacionCuenta(destinatario, nombre, enlace, horas);
+
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    envio.run();
+                }
+            });
+            return;
+        }
+
+        envio.run();
     }
 
     @Transactional

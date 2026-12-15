@@ -60,11 +60,10 @@ public class EmailService {
         message.setFrom(remitente);
         try {
             mailSender.send(message);
+            log.info("Correo de activación enviado a {}", destinatario);
         } catch (MailException e) {
             log.error("No se pudo enviar el enlace de activación a {}", destinatario, e);
-            throw e;
         }
-        log.info("Correo de activación enviado a {}", destinatario);
     }
 
     /** Aviso al representante del área destino cuando se le escala un ticket. El técnico queda en copia. */
