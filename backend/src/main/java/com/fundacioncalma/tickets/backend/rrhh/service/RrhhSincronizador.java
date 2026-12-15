@@ -48,6 +48,12 @@ public class RrhhSincronizador {
             ON CONFLICT (id_empleado) DO UPDATE SET id_lider = EXCLUDED.id_lider
             """;
 
+    static final String SQL_MARCAR_SINCRONIZADO = """
+            INSERT INTO integracion.rrhh_empleado_sync (id_empleado)
+            VALUES (?)
+            ON CONFLICT (id_empleado) DO NOTHING
+            """;
+
     static final String SQL_APLICAR_LIDERES = """
             UPDATE empleado.empleado e
             SET lider_id = CASE
@@ -92,6 +98,7 @@ public class RrhhSincronizador {
                     vacio(e.cargo()) ? "No especificado" : e.cargo().trim(),
                     e.correoCorporativo().trim(), vacio(e.estadoLaboral()) ? "ACTIVO" : e.estadoLaboral().trim(),
                     e.fechaIngreso());
+            jdbcTemplate.update(SQL_MARCAR_SINCRONIZADO, e.id());
             jdbcTemplate.update(SQL_UPSERT_LIDER, e.id(), e.liderId());
             jdbcTemplate.update(SQL_APLICAR_LIDERES, e.id(), e.id());
         } catch (DataIntegrityViolationException ex) {
@@ -110,6 +117,23 @@ public class RrhhSincronizador {
                 WHERE id = ?
                 """,
                 id);
+    }
+
+    public int desactivarNoIncluidosEnSnapshot(java.util.UUID snapshotId) {
+        return jdbcTemplate.update(
+                """
+                UPDATE empleado.empleado e
+                SET estado_laboral = 'INACTIVO', fecha_modificacion = CURRENT_TIMESTAMP
+                WHERE EXISTS (
+                    SELECT 1 FROM integracion.rrhh_empleado_sync s
+                    WHERE s.id_empleado = e.id
+                )
+                  AND NOT EXISTS (
+                    SELECT 1 FROM integracion.rrhh_snapshot_empleado s
+                    WHERE s.snapshot_id = ? AND s.id_empleado = e.id
+                )
+                """,
+                snapshotId);
     }
 
     private static boolean vacio(String s) {

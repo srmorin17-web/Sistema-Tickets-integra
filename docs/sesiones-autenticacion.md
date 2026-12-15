@@ -27,7 +27,7 @@ En el panel de usuarios, un Administrador o Superadmin puede habilitar el aprovi
 
 Las solicitudes masivas se procesan desde una cola persistida en la base de datos. El panel muestra pendientes, en proceso, completadas y fallidas; volver a ejecutar la carga masiva reintenta los elementos fallidos. Los errores de envío no interrumpen la sincronización de RR. HH.
 
-El dashboard de administración permite iniciar una sincronización inmediata con `POST /api/v1/admin/rrhh-sync`. Está disponible para los roles Administrador y Superadmin y tiene un cooldown de dos minutos, aplicado también en el backend. `GET /api/v1/admin/rrhh-sync` continúa consultando el estado y el tiempo restante. La sincronización manual usa el mismo proceso incremental que la programada; si RR. HH. no está disponible, se registra el error y se conservan los datos locales ya sincronizados.
+La sección **Administración → Integración RR. HH.** permite a Administradores y Superadmins consultar el estado de la réplica con `GET /api/v1/admin/rrhh-sync` y solicitar un snapshot manual con `POST /api/v1/admin/rrhh-sync`. Tickets comprueba automáticamente cada cinco minutos por defecto si la versión avanzó y solo entonces solicita un snapshot completo; los cambios individuales siguen llegando inmediatamente por Kafka. La acción manual fuerza un snapshot, tiene cooldown independiente de 10 minutos y se completa cuando Tickets aplica el snapshot recibido por Kafka.
 
 ## Documentación de la API
 

@@ -1,7 +1,4 @@
-# Referencia para implementar el contrato en el proyecto RR. HH. (Spring Boot + Gradle)
 
-**No verificado:** no tuve acceso al código de RR. HH. Los nombres de entidad, repositorio y campos son supuestos y marcados con `TODO`;
-adáptelos a su proyecto. No requiere dependencias nuevas.
 
 ## 1. DTO (el mismo de las tres consultas)
 ```java

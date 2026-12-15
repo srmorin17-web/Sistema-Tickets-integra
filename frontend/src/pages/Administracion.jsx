@@ -6,6 +6,7 @@ import { useCatalogos } from '../context/CatalogosContext';
 import { Button, Spinner } from '../components/ui';
 import PanelAreas from './admin/PanelAreas';
 import PanelCategorias from './admin/PanelCategorias';
+import PanelIntegracionRrhh from './admin/PanelIntegracionRrhh';
 import PanelPrioridades from './admin/PanelPrioridades';
 import PanelUsuarios from './admin/PanelUsuarios';
 
@@ -14,6 +15,7 @@ const PESTANAS = [
   { id: 'prioridades', etiqueta: 'Prioridades y SLA' },
   { id: 'areas', etiqueta: 'Áreas de escalamiento' },
   { id: 'usuarios', etiqueta: 'Usuarios' },
+  { id: 'rrhh', etiqueta: 'Integración RR. HH.' },
 ];
 
 export default function Administracion() {
@@ -88,7 +90,11 @@ export default function Administracion() {
 
       {!datos && !error && <Spinner label="Cargando configuración..." />}
 
-      {datos && (
+      {pestana === 'rrhh' ? (
+        <div role="tabpanel" id={`panel-${pestana}`} aria-labelledby={`tab-${pestana}`}>
+          <PanelIntegracionRrhh />
+        </div>
+      ) : datos && (
         <div role="tabpanel" id={`panel-${pestana}`} aria-labelledby={`tab-${pestana}`}>
           {pestana === 'categorias' && (
             <PanelCategorias categorias={datos.categorias} prioridades={datos.prioridades} onGuardado={guardado} />

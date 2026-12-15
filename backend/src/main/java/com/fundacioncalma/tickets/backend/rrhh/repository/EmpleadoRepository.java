@@ -27,6 +27,9 @@ public interface EmpleadoRepository extends JpaRepository<Empleado, UUID> {
 
     Optional<Empleado> findByCorreoCorporativo(String correoCorporativo);
 
+    @Query("SELECT e FROM Empleado e WHERE LOWER(TRIM(e.correoCorporativo)) = LOWER(TRIM(:correo))")
+    Optional<Empleado> findByCorreoCorporativoNormalizado(@Param("correo") String correo);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT e FROM Empleado e WHERE e.id = :id")
     Optional<Empleado> findByIdForUpdate(@Param("id") UUID id);
@@ -47,9 +50,13 @@ public interface EmpleadoRepository extends JpaRepository<Empleado, UUID> {
     @Query(value = "SELECT e.id AS id, e.nombres AS nombres, e.apellidos AS apellidos, " +
                    "e.correo_corporativo AS \"correoCorporativo\", e.cargo AS cargo " +
                    "FROM empleado.empleado e " +
-                   "WHERE LOWER(e.nombres || ' ' || e.apellidos) LIKE LOWER(CONCAT('%', :texto, '%')) " +
+                   "WHERE UPPER(TRIM(e.estado_laboral)) = UPPER(TRIM(:estadoActivo)) " +
+                   "AND (LOWER(e.nombres || ' ' || e.apellidos) LIKE LOWER(CONCAT('%', :texto, '%')) " +
                    "   OR LOWER(e.correo_corporativo) LIKE LOWER(CONCAT('%', :texto, '%')) " +
-                   "ORDER BY e.apellidos, e.nombres LIMIT :limite",
+                   ") ORDER BY e.apellidos, e.nombres LIMIT :limite",
            nativeQuery = true)
-    List<EmpleadoResumen> buscar(@Param("texto") String texto, @Param("limite") int limite);
+    List<EmpleadoResumen> buscar(
+            @Param("texto") String texto,
+            @Param("limite") int limite,
+            @Param("estadoActivo") String estadoActivo);
 }

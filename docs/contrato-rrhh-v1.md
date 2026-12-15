@@ -1,116 +1,125 @@
-# Contrato de integración RR. HH. → Sistema de Tickets (v1)
+# Contrato Kafka de integración RR. HH. → Tickets (v1)
 
-Estado: implementado en ambos sistemas. RR. HH. expone la API de solo lectura y Tickets consume el snapshot y los cambios incrementales
-con `RRHH_PROVEEDOR=rest`, `RRHH_API_URL` y `RRHH_API_TOKEN`.
+Estado: la integración de empleados utiliza Kafka. Tickets ya no consulta la API REST de RR. HH.; consume el flujo y conserva una réplica local para sus operaciones.
 
-## 1. Alcance
-Solo lectura. Incluye consultas individuales, búsqueda y sincronización paginada de empleados. No se crea, modifica ni elimina nada en RR. HH. desde Tickets.
+## Transporte
 
-## 2. Autenticación y transporte
-- HTTPS, y de preferencia solo desde la red interna.
-- Autenticación entre servicios con un **token de servicio** estático en el encabezado `Authorization: Bearer <token>`.
-  RR. HH. debe responder `401` si falta o es incorrecto. Rotación recomendada cada 90 días (se cambia en ambos lados).
-- Este token es distinto del JWT de los usuarios de RR. HH.: no concede acceso a otros endpoints.
+- Tópico: `rrhh.empleados.v1` (configurable con `RRHH_KAFKA_TOPIC`).
+- El tópico debe tener **una partición**: el snapshot y las versiones incrementales requieren orden global.
+- Clave: UUID del empleado en eventos de empleado; UUID del snapshot en marcadores.
+- El valor es JSON UTF-8 y no depende de clases Java compartidas.
+- RR. HH. confirma cada publicación al broker antes de avanzar. Tickets confirma el offset solo después de aplicar el evento en su transacción de base de datos.
+- El grupo de consumo predeterminado es `tickets-rrhh-sync`. Mantenerlo estable para conservar offsets.
+- Ejecutar un solo publicador de RR. HH. por entorno; la selección de liderazgo entre varias instancias no forma parte de este contrato.
+- Las solicitudes manuales usan el tópico `rrhh.empleados.snapshot-request.v1` (configurable con `RRHH_KAFKA_REQUEST_TOPIC`), con una partición.
 
-## 3. Objeto `Empleado`
-| Campo | Tipo | Obligatorio | Descripción |
-|---|---|---|---|
-| `id` | UUID | sí | Identificador estable. **Es el canónico**: tickets lo guarda tal cual en su réplica local. |
-| `nombres` | texto | sí | |
-| `apellidos` | texto | sí | |
-| `correoCorporativo` | texto | sí | Único. Es el que identifica al usuario al iniciar sesión en tickets. |
-| `correoPersonal` | texto | no | Correo personal del empleado; puede ser nulo. |
-| `tipoDocumento` | texto | no | Tipo de documento de RR. HH.; junto con el número identifica el documento. |
-| `numeroDocumento` | texto | no | Corresponde a `empleado.numero_documento` de RR. HH.; Tickets lo guarda en `empleado.dni`. |
-| `cargo` | texto | no | Si falta, tickets muestra "No especificado". |
-| `estadoLaboral` | texto | sí | `ACTIVO` para quien trabaja hoy; cualquier otro valor se considera no activo (valor configurable en tickets: `rrhh.estado-activo`, sin distinguir mayúsculas). |
-| `idDepartamento` | UUID | no | Identificador del departamento de RR. HH. |
-| `nombreDepartamento` | texto | no | Nombre del departamento asociado a `idDepartamento`. |
-| `fechaIngreso` | fecha ISO-8601 (`YYYY-MM-DD`) | sí | Fecha de ingreso laboral. |
-| `liderId` | UUID | no | Jefe directo desde `organigrama.jerarquia.id_jefe`. Nulo si no tiene. |
-| `liderCorreo` | texto | no | Correo corporativo del jefe directo. Se usa para la copia de los tickets de prioridad Crítica. |
+## Solicitud manual de snapshot
 
-Tickets ignora los campos adicionales que RR. HH. agregue (la evolución es compatible hacia adelante).
-No se solicitan fecha de nacimiento ni teléfonos (minimización de datos personales). El consumidor de Tickets acepta nombres de propiedad tanto `camelCase` como `snake_case` para interoperar con la configuración JSON actual de RR. HH.
+Administradores y Superadmins pueden usar `POST /api/v1/admin/rrhh-sync` en Tickets. El backend conserva la solicitud en su base de datos y la reintenta hasta que Kafka confirme el comando. El cooldown manual de diez minutos se aplica en el backend y persiste entre reinicios; no se aceptan solicitudes manuales duplicadas mientras otra solicitud manual esté pendiente o aplicándose.
 
-## 4. Endpoints (prefijo `/api/integracion/v1`)
+En la interfaz de Tickets, la acción está en **Administración → Integración RR. HH. → Sincronizar ahora**. Solicita un snapshot completo; no es necesario solicitarlo para recibir los cambios incrementales, que RR. HH. publica automáticamente por Kafka. El cooldown entre solicitudes manuales es de diez minutos.
 
-### 4.1 Empleado por correo
-`GET /empleados/lookup?correo=maria.perez@empresa.org`
-- `200` + objeto `Empleado`. `404` si no existe. Con `404` tickets considera que la persona no es un solicitante válido.
+Tickets revisa cada cinco minutos por defecto si necesita un snapshot completo y lo solicita por el mismo tópico solo si la versión incremental avanzó desde el último snapshot aplicado (o aún no existe un snapshot completo). Este intervalo se configura con `RRHH_SYNC_INTERVAL_MS`; las solicitudes automáticas no consumen ni reinician el cooldown manual y no se encolan si ya hay una solicitud de snapshot pendiente o enviada. Los cambios individuales siguen propagándose inmediatamente como eventos incrementales. **Sincronizar ahora** siempre fuerza una solicitud manual, aunque la versión no haya cambiado.
 
-### 4.2 Empleado por identificador
-`GET /empleados/{id}` (UUID)
-- `200` + objeto `Empleado`. `404` si no existe.
-- Se usa para mostrar al representante de un área, resolver al jefe directo y validar a quien se designa representante.
+El comando tiene la forma:
 
-### 4.3 Búsqueda
-`GET /empleados?q=fernandez&limit=20`
-- `200` + arreglo de objetos `Empleado` (puede ser vacío), ordenado por apellidos y nombres.
-- `q`: texto que debe buscarse en nombres, apellidos o correo corporativo, sin distinguir mayúsculas ni tildes de forma estricta (basta con `contiene`). Puede venir vacío.
-- `limit`: máximo de resultados; acepta valores entre 1 y 500.
-- Conviene que devuelva solo empleados activos; de todos modos tickets filtra por `estadoLaboral`.
-
-### 4.4 Snapshot inicial
-`GET /empleados/snapshot?limit=500`
-- Devuelve `empleados`, `siguienteId`, `cursorCambios` y `hayMas`.
-- Para continuar, enviar `afterId=<siguienteId>` y `hastaVersion=<cursorCambios>` hasta que `hayMas=false`.
-
-### 4.5 Cambios incrementales
-`GET /empleados/cambios?desde=0&limit=500`
-- Devuelve eventos ordenados con `version`, `tipo` (`UPSERT` o `DELETE`), `idEmpleado` y `empleado` (nulo para `DELETE`).
-- Tickets guarda el cursor solo después de aplicar los eventos de la página.
-
-### Ejemplo
-```
-GET /api/integracion/v1/empleados/lookup?correo=maria.perez%40empresa.org
-Authorization: Bearer <token>
-
-200 OK
+```json
 {
-  "id": "7d5f8f0e-1111-4222-8333-944455556666",
-  "nombres": "María", "apellidos": "Pérez",
-  "correoCorporativo": "maria.perez@empresa.org",
-  "correoPersonal": "maria.personal@example.org",
-  "tipoDocumento": "DNI",
-  "numeroDocumento": "12345678",
-  "cargo": "Analista de Sistemas",
-  "estadoLaboral": "ACTIVO",
-  "idDepartamento": "bbbbbbbb-1111-4222-8333-944455556666",
-  "nombreDepartamento": "Tecnología",
-  "fechaIngreso": "2020-03-15",
-  "liderId": "aaaaaaaa-1111-4222-8333-944455556666",
-  "liderCorreo": "jefe@empresa.org"
+  "schemaVersion": 1,
+  "solicitudId": "c01e8a26-6b0a-4473-9bc5-47f0b2123456"
 }
 ```
 
-## 5. Códigos de estado esperados
-`200` correcto · `401` token ausente o inválido · `404` empleado inexistente (solo 4.1 y 4.2) · `5xx` error de RR. HH.
+RR. HH. publica un snapshot normal con `solicitudId` en `SNAPSHOT_INICIO` y `SNAPSHOT_FIN`. Tickets correlaciona el cierre y reporta `COMPLETADA` solo después de aplicar el snapshot en la misma transacción de su estado. Las solicitudes duplicadas se deduplican por UUID en RR. HH.
 
-## 6. Rendimiento
-Las consultas individuales se realizan según su caso de uso y se guardan 5 minutos en memoria. Tickets consume el snapshot inicial y luego
-consulta cambios incrementales aproximadamente cada 10 minutos. Si RR. HH. no responde, Tickets sigue funcionando con su copia local (ver sección 7).
+## Manifiestos, bitácora y archivos
 
-## 7. Qué hace el sistema de tickets con estos datos
-1. **Crear un ticket**: consulta 4.1 con el correo del usuario. Si no existe → rechaza (403). Si no está activo → rechaza (403).
-   Si está activo, guarda o actualiza al empleado en su réplica local (`empleado.empleado`; las claves foráneas de tickets, usuarios y áreas
-   la requieren) y continúa. Si RR. HH. no responde, usa la copia local (se registra una advertencia en el log).
-2. **Representante de un área** (solo Administrador/Superadmin): busca con 4.3 (solo activos), valida con 4.2 y lo deja en la réplica local.
-3. **Copia al jefe en tickets Críticos**: toma `liderCorreo` de 4.2 (con caché). Sin jefe, no se envía copia.
-4. **Mostrar al representante** de un área y a quien responde: 4.2, con caché.
-5. Identificar al usuario ya autenticado en cada petición usa **solo la copia local** (no consulta a RR. HH.).
+Tickets conserva un manifiesto por snapshot completo con identificadores, versión, estado, fechas, cantidad de empleados, nombre del archivo y checksum SHA-256. Un manifiesto representa la foto del momento en que se aplicó ese snapshot y no cambia con los eventos incrementales posteriores. Para obtener un manifiesto actualizado, se solicita otro snapshot completo desde **Administración → Integración RR. HH. → Sincronizar ahora**.
 
-## 8. Puesta en marcha
-1. Configurar la URL base y el token compartido en ambos backends.
-2. En el sistema de tickets: `RRHH_PROVEEDOR=rest`, `RRHH_API_URL=https://.../api/integracion/v1`, `RRHH_API_TOKEN=...`.
-   Si falta la URL o el token, la aplicación **no arranca** (falla rápido).
-3. **Reconciliar al administrador semilla**: la migración V4 crea a `admin@fundacioncalma.com` con un id aleatorio. Si RR. HH. lo conoce con
-   otro id, ejecutar una sola vez `docs/reconciliar_admin.sql` (probado) para que el id de RR. HH. sea el canónico. Si no se hace, el primer
-   ticket de esa persona recibe un 409 ("existe localmente con otro identificador").
-4. Probar las consultas, el snapshot y los cambios; revisar el estado de sincronización en Tickets.
+La bitácora registra solicitudes, inicio/aplicación/error de snapshots y cambios incrementales, sin copiar datos personales a PostgreSQL. La bitácora reciente incluye los `UPSERT` y `DELETE` incrementales; la bitácora de un snapshot solo muestra eventos correlacionados con ese snapshot y su solicitud, por lo que no incluye los cambios incrementales posteriores.
 
-## 9. Limitaciones y evolución
-- Los cambios se reflejan mediante el endpoint incremental de RR. HH.; no se requiere Kafka para esta integración.
-- El estado laboral local se comprueba al iniciar sesión y al renovar la sesión. Si RR. HH. reporta una baja, la renovación se rechaza y el
-  acceso termina al vencer el JWT actual (máximo 15 minutos). La baja se actualiza al volver a consultar a RR. HH.; la gestión de cuentas de
-  usuario de tickets no forma parte de este contrato.
+- `GET /api/v1/admin/rrhh-sync/snapshots?limite=5&desde=0`: página de manifiestos recientes (`desde` es el desplazamiento).
+- `GET /api/v1/admin/rrhh-sync/bitacora?limite=30&desde=0`: página de eventos recientes, incluidos los cambios incrementales por versión (`desde` es el desplazamiento).
+- `GET /api/v1/admin/rrhh-sync/snapshots/{snapshotId}/bitacora`: eventos correlacionados con ese snapshot y solicitud.
+- `GET /api/v1/admin/rrhh-sync/snapshots/{snapshotId}/archivo`: descarga protegida del JSON completo aplicado.
+
+El archivo incluye los metadatos de snapshot y los empleados recibidos. Se almacena en `RRHH_SYNC_ARCHIVE_DIR` (por defecto, `data/rrhh-sync` bajo el directorio de ejecución) y se elimina junto con el manifiesto después de 90 días. En ejecución dentro de contenedores, montar esa ruta sobre un volumen persistente con acceso restringido; solo Administradores y Superadmins pueden consultar y descargar los archivos.
+
+## Envoltorio de evento
+
+```json
+{
+  "schemaVersion": 1,
+  "tipo": "UPSERT",
+  "snapshotId": null,
+  "solicitudId": null,
+  "version": 42,
+  "idEmpleado": "7d5f8f0e-1111-4222-8333-944455556666",
+  "empleado": {
+    "id": "7d5f8f0e-1111-4222-8333-944455556666",
+    "nombres": "María",
+    "apellidos": "Pérez",
+    "correoCorporativo": "maria.perez@empresa.org",
+    "estadoLaboral": "ACTIVO"
+  }
+}
+```
+
+`empleado` conserva los campos del objeto de integración existente: nombres, apellidos, correo corporativo y personal, tipo y número de documento, cargo, estado laboral, departamento, fecha de ingreso, líder y fecha de modificación. Los campos adicionales se ignoran por compatibilidad hacia adelante.
+
+## Tipos de evento
+
+### Snapshot
+
+Cada inicio del publicador de RR. HH. toma una lectura consistente de los empleados que tienen correo corporativo y publica, en este orden:
+
+1. `SNAPSHOT_INICIO`: `snapshotId` nuevo y `version` que fija el cursor de la lectura.
+2. Un `SNAPSHOT_EMPLEADO` por empleado, con el mismo `snapshotId` y `version`.
+3. `SNAPSHOT_FIN` con ese mismo identificador y versión.
+
+En un snapshot solicitado por Tickets, manual o automáticamente, `solicitudId` aparece en los marcadores de inicio y fin. Los cambios incrementales llevan `snapshotId` y `solicitudId` nulos.
+
+Tickets guarda los registros en staging y solo aplica el reemplazo al recibir el marcador final. Los empleados sincronizados previamente que no estén en el snapshot se marcan inactivos; no se borran, para preservar las claves foráneas e historial. Los registros locales que nunca fueron sincronizados desde RR. HH. no se alteran.
+
+### Cambios incrementales
+
+Después de publicar el snapshot completo, RR. HH. publica los registros del outbox `integracion.cambio_empleado`:
+
+- `UPSERT`: incluye el empleado vigente.
+- `DELETE`: incluye `idEmpleado` y deja `empleado` en `null`.
+
+`version` es global, creciente y consecutiva. Tickets ignora duplicados ya aplicados y no avanza el cursor si detecta un salto; el consumidor reintenta el evento fallido para no perder orden ni datos.
+
+## Reintentos y recuperación
+
+- Los cambios de RR. HH. se escriben en PostgreSQL dentro de la misma transacción del cambio de negocio; Kafka puede estar temporalmente fuera de servicio sin perder el outbox.
+- El publicador usa confirmación del broker. Si se reinicia mientras publica un snapshot, genera otro snapshot completo; si se reinicia después, vuelve a publicar un snapshot actual y continúa desde su versión.
+- El consumidor aplica cambios y estado de cursor en una única transacción. Si el commit del offset se retrasa, la versión evita aplicar dos veces el mismo evento.
+- El snapshot completo también reconstruye una réplica vacía siempre que el grupo nuevo pueda leerlo desde el principio. Si se pierde la base de Tickets pero se conserva el offset del grupo, restablecer `tickets-rrhh-sync` al inicio para reprocesar el tópico.
+
+## Modelo de empleado
+
+| Campo | Descripción |
+|---|---|
+| `id` | UUID estable y canónico de RR. HH. |
+| `nombres`, `apellidos` | Nombre del empleado. |
+| `correoCorporativo` | Identificador corporativo; es necesario para incluirlo en el snapshot. |
+| `correoPersonal` | Opcional. |
+| `tipoDocumento`, `numeroDocumento` | Documento laboral. |
+| `cargo` | Puesto; Tickets muestra “No especificado” si está vacío. |
+| `estadoLaboral` | `ACTIVO` identifica a un empleado activo (configurable en Tickets). |
+| `idDepartamento`, `nombreDepartamento` | Departamento al que pertenece. |
+| `fechaIngreso` | Fecha ISO-8601 `YYYY-MM-DD`. |
+| `liderId`, `liderCorreo` | Jefe directo, si existe. |
+| `fechaModificacion` | Fecha de la última modificación en RR. HH. |
+
+Tickets resuelve búsquedas, jefatura, validación de solicitantes y datos de pantalla desde su réplica local. La sincronización es asíncrona; un cambio reciente puede tardar unos segundos en reflejarse.
+
+## Puesta en marcha local
+
+1. Arrancar primero el Compose de Tickets: crea Kafka y la red Docker externa `kafka-shared`.
+2. Arrancar RR. HH. en esa red. El Compose de RR. HH. configura `KAFKA_BOOTSTRAP_SERVERS=kafka:29092`; para ejecutar los backends en el host, configurar `KAFKA_BOOTSTRAP_SERVERS=localhost:9092`.
+3. Ambos backends deben usar el mismo broker y el mismo nombre de tópico. En producción, configurar el factor de replicación de acuerdo con el clúster (`RRHH_KAFKA_TOPIC_REPLICATION_FACTOR`).
+4. Consultar el estado de sincronización de Tickets en `GET /api/v1/admin/rrhh-sync`.
+
+El listener local de Docker usa `PLAINTEXT` solo para desarrollo. Para producción, usar un broker administrado/protegido con TLS/SASL, ajustar retención y replicación, y proteger la conectividad entre redes. No exponer el listener local públicamente.

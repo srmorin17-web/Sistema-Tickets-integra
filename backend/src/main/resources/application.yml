@@ -1,6 +1,8 @@
 spring:
   application:
     name: tickets-backend
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
   servlet:
     multipart:
       max-file-size: 5MB      # debe coincidir con almacenamiento.max-bytes
@@ -44,19 +46,19 @@ springdoc:
 jwt:
   secret: ${JWT_SECRET:}
 
-# Integración con RR. HH. (contrato v1: docs/contrato-rrhh-v1.md)
+# Integración de empleados desde RR. HH. mediante Kafka
 rrhh:
-  proveedor: ${RRHH_PROVEEDOR:local}      # local (tabla empleado.empleado) | rest (API de RR. HH.)
-  api:
-    url: ${RRHH_API_URL:}                 # p. ej. https://rrhh.ejemplo.org/api/rrhh/v1
-    token: ${RRHH_API_TOKEN:}             # token de servicio, se envía como "Authorization: Bearer"
-    timeout-segundos: 5
-  estado-activo: ACTIVO                   # valor de estadoLaboral que indica un empleado activo (sin distinguir mayúsculas)
-  cache-segundos: 300                     # vigencia de los datos de empleados consultados a RR. HH.
+  estado-activo: ACTIVO
+  kafka:
+    topic: ${RRHH_KAFKA_TOPIC:rrhh.empleados.v1}
+    request-topic: ${RRHH_KAFKA_REQUEST_TOPIC:rrhh.empleados.snapshot-request.v1}
+    group-id: ${RRHH_KAFKA_GROUP_ID:tickets-rrhh-sync}
   sync:
-    intervalo-ms: ${RRHH_SYNC_INTERVAL_MS:600000}
-    tamano-pagina: ${RRHH_SYNC_PAGE_SIZE:500}
-    demora-inicial-ms: ${RRHH_SYNC_INITIAL_DELAY_MS:15000}
+    intervalo-ms: ${RRHH_SYNC_INTERVAL_MS:300000}
+    archivos:
+      directorio: ${RRHH_SYNC_ARCHIVE_DIR:${user.dir}/data/rrhh-sync}
+      retencion-dias: ${RRHH_SYNC_ARCHIVE_RETENTION_DAYS:90}
+      retencion-cron: ${RRHH_SYNC_ARCHIVE_RETENTION_CRON:0 30 3 * * *}
   provisionamiento:
     intervalo-ms: ${RRHH_PROVISIONAMIENTO_INTERVAL_MS:250}
 
@@ -101,7 +103,7 @@ spring:
       host: localhost
       port: 6379
   kafka:
-    bootstrap-servers: localhost:9092
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
@@ -127,12 +129,6 @@ cloudinary:
   cloud-name: ${CLOUDINARY_CLOUD_NAME:}
   api-key: ${CLOUDINARY_API_KEY:}
   api-secret: ${CLOUDINARY_API_SECRET:}
-
-# Configuración de RRHH API (Mock local o real)
-rrhh:
-  api:
-    url: ${RRHH_API_URL:http://localhost:8080/api/integracion/v1}
-    token: ${RRHH_API_TOKEN:}
 
 # Configuración SMTP. Por defecto conserva MailHog para desarrollo local.
 spring.mail:

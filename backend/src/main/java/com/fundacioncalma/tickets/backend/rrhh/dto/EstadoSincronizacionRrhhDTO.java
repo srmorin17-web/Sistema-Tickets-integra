@@ -13,4 +13,6 @@ public record EstadoSincronizacionRrhhDTO(
         long registrosAplicados,
         long intervaloMinutos,
         Instant ultimoIntentoManual,
-        long cooldownManualSegundos) {}
+        long cooldownManualSegundos,
+        java.util.UUID solicitudManualId,
+        String solicitudManualEstado) {}

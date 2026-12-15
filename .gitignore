@@ -2,6 +2,7 @@ target/
 .env
 .env.*
 !.env.example
+/data/rrhh-sync/
 pom.xml.tag
 pom.xml.releaseBackup
 pom.xml.versionsBackup
