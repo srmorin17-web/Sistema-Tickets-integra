@@ -1,6 +1,8 @@
 HELP.md
 target/
 /data/rrhh-sync/
+/uploads/
+/src/main/java/javac.*.args
 .mvn/wrapper/maven-wrapper.jar
 !**/src/main/**/target/
 !**/src/test/**/target/
