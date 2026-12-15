@@ -64,7 +64,7 @@ backend/src/main/java/com/fundacioncalma/tickets/backend/
    .\run-local.ps1
    ```
 
-El script de desarrollo valida que existan `JWT_SECRET`, `CLOUDINARY_API_SECRET` y, si SMTP usa autenticación, `MAIL_PASSWORD`.
+El script de desarrollo valida que exista `JWT_SECRET`; si se configura `ALMACENAMIENTO_PROVEEDOR=cloudinary`, también requiere las tres credenciales de Cloudinary. Si SMTP usa autenticación, requiere `MAIL_PASSWORD`.
 
 Swagger y OpenAPI están habilitados en el perfil local. Por defecto se encuentran en:
 

@@ -19,8 +19,12 @@ Get-Content -LiteralPath $envFile | ForEach-Object {
     }
 }
 
-if ([string]::IsNullOrWhiteSpace($env:CLOUDINARY_API_SECRET)) {
-    throw "Completa CLOUDINARY_API_SECRET en el archivo .env con el secreto nuevo de Cloudinary."
+if ($env:ALMACENAMIENTO_PROVEEDOR -eq "cloudinary") {
+    foreach ($variable in @("CLOUDINARY_CLOUD_NAME", "CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET")) {
+        if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($variable, "Process"))) {
+            throw "Completa $variable en el archivo .env para usar Cloudinary."
+        }
+    }
 }
 if ([string]::IsNullOrWhiteSpace($env:JWT_SECRET)) {
     throw "Completa JWT_SECRET en el archivo .env con una clave Base64 aleatoria de al menos 32 bytes."

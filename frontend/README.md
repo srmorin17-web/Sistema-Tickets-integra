@@ -1,16 +1,29 @@
-# React + Vite
+# Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Interfaz web del Sistema de Tickets, construida con React y Vite.
 
-Currently, two official plugins are available:
+## Requisitos
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- Node.js y npm.
+- Backend disponible en `http://localhost:8081` para usar el proxy local de Vite.
 
-## React Compiler
+## Configuración local
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Desde esta carpeta:
 
-## Expanding the ESLint configuration
+```powershell
+npm ci
+Copy-Item .env.example .env.local
+npm run dev
+```
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+Vite sirve la aplicación en `http://localhost:5174` y reenvía las solicitudes `/api` a `http://localhost:8081`. `VITE_API_URL=/api/v1` es el valor predeterminado; cámbialo solo si el backend está en otra ubicación.
+
+## Verificación
+
+```powershell
+npm run lint
+npm run build
+```
+
+No agregues `.env` ni `.env.local` al repositorio; usa `.env.example` como plantilla.
