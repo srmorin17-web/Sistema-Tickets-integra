@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { ChevronDown, KeyRound, LogOut, Menu, Ticket, X } from 'lucide-react';
+import { ChevronDown, KeyRound, LogOut, Menu, X } from 'lucide-react';
 import { obtenerMisAreas } from '../api/areaApi';
 import { useAuth } from '../context/AuthContext';
 import { CatalogosProvider } from '../context/CatalogosContext';
@@ -9,15 +9,14 @@ import { Avatar } from './ui';
 
 function Sidebar({ items, onNavigate }) {
   return (
-    <div className="flex h-full flex-col bg-cyan-50">
-      <div className="flex items-center gap-2.5 px-5 py-5">
-        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-600 to-cyan-700 text-white shadow-sm">
-          <Ticket size={20} />
-        </div>
-        <div>
-          <p className="text-base font-bold tracking-tight text-slate-900">CALMA</p>
-          <p className="text-[10px] font-medium uppercase tracking-wider text-cyan-700">Mesa de Ayuda</p>
-        </div>
+    <div className="flex h-full flex-col bg-[#35B2F5]">
+      <div className="flex flex-col items-center px-4 pb-5 pt-4">
+        <img
+          src="/C%C3%81LMA%20Logo.png"
+          alt="Logo Fundación CALMA"
+          className="w-30 object-contain"
+        />
+        <p className="mt-1 text-[8px] font-medium uppercase tracking-wider text-white/90">Mesa de Ayuda</p>
       </div>
       <nav className="flex-1 space-y-1 px-3 py-2" aria-label="Navegación principal">
         {items.map(({ to, label, icon: Icon }) => (
@@ -26,8 +25,8 @@ function Sidebar({ items, onNavigate }) {
             to={to}
             onClick={onNavigate}
             className={({ isActive }) =>
-              `flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-700 ${
-                isActive ? 'bg-cyan-600 text-white' : 'text-slate-700 hover:bg-cyan-100 hover:text-slate-900'
+              `flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-white transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-white ${
+                isActive ? 'bg-white/20' : 'hover:bg-white/10'
               }`
             }
           >
@@ -83,19 +82,19 @@ export default function AppShell() {
 
   return (
     <div className="flex h-screen overflow-hidden bg-slate-50">
-      <aside className="hidden w-60 shrink-0 border-r border-slate-200 bg-white lg:block">
+      <aside className="hidden w-60 shrink-0 border-r border-white/20 bg-[#35B2F5] lg:block">
         <Sidebar items={items} />
       </aside>
 
       {mobileOpen && (
         <>
           <div className="fixed inset-0 z-40 bg-slate-900/40 lg:hidden" onClick={() => setMobileOpen(false)} />
-          <aside className="fixed left-0 top-0 z-50 h-full w-64 border-r border-slate-200 bg-white lg:hidden">
+          <aside className="fixed left-0 top-0 z-50 h-full w-64 border-r border-white/20 bg-[#35B2F5] lg:hidden">
             <button
               type="button"
               aria-label="Cerrar menú"
               onClick={() => setMobileOpen(false)}
-              className="absolute right-3 top-4 rounded-lg p-1.5 text-slate-500 hover:bg-cyan-100"
+              className="absolute right-3 top-4 rounded-lg p-1.5 text-white hover:bg-white/10"
             >
               <X size={18} />
             </button>
@@ -105,11 +104,11 @@ export default function AppShell() {
       )}
 
       <div className="flex flex-1 flex-col overflow-hidden">
-        <header className="flex h-16 shrink-0 items-center justify-between border-b border-cyan-400 bg-cyan-600 px-4 text-white lg:px-6">
+        <header className="flex h-16 shrink-0 items-center justify-between border-b border-[#249fe2] bg-[#35B2F5] px-4 text-white lg:px-6">
           <div className="flex items-center gap-3">
             <button
               type="button"
-              className="rounded-lg p-1 hover:bg-cyan-500 lg:hidden"
+              className="rounded-lg p-1 hover:bg-white/10 lg:hidden"
               aria-label="Abrir menú"
               onClick={() => setMobileOpen(true)}
             >
@@ -117,7 +116,7 @@ export default function AppShell() {
             </button>
             <div>
               <p className="text-sm font-semibold">{user.rol}</p>
-              <p className="text-xs text-cyan-100">Sistema de gestión de tickets</p>
+              <p className="text-xs text-white/85">Sistema de gestión de tickets</p>
             </div>
           </div>
 
@@ -127,14 +126,14 @@ export default function AppShell() {
               aria-haspopup="menu"
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen((v) => !v)}
-              className="flex items-center gap-2 rounded-lg p-1.5 pr-2 hover:bg-cyan-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+              className="flex items-center gap-2 rounded-lg p-1.5 pr-2 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
             >
               <Avatar initials={user.iniciales} />
               <div className="hidden text-left sm:block">
                 <p className="text-sm font-medium">{user.nombre}</p>
-                <p className="text-xs text-cyan-100">{user.rol}</p>
+                <p className="text-xs text-white/85">{user.rol}</p>
               </div>
-              <ChevronDown size={16} className="text-cyan-100" />
+              <ChevronDown size={16} className="text-white/85" />
             </button>
             {menuOpen && (
               <div

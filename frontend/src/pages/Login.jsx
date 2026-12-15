@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowRight, Lock, Mail, Ticket } from 'lucide-react';
+import { ArrowRight, Lock, Mail } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { rutaInicio } from '../lib/roles';
 import { Button } from '../components/ui';
@@ -30,34 +30,21 @@ export default function Login() {
   };
 
   return (
-    <div className="flex min-h-screen">
-      <div className="relative hidden w-1/2 flex-col justify-center bg-gradient-to-br from-cyan-700 via-cyan-600 to-cyan-500 p-12 lg:flex">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/15 shadow-lg backdrop-blur">
-            <Ticket size={22} className="text-white" />
-          </div>
-          <div>
-            <p className="text-xl font-bold tracking-tight text-white">CALMA</p>
-            <p className="text-xs font-medium uppercase tracking-wider text-cyan-100">Mesa de Ayuda</p>
-          </div>
-        </div>
-        <div className="mt-16 max-w-md">
-          <h1 className="text-4xl font-bold leading-tight tracking-tight text-white">Sistema de tickets</h1>
-          <p className="mt-4 text-base text-cyan-50">Fundación CALMA, Área de Tecnología.</p>
+    <div className="flex min-h-screen flex-col lg:flex-row">
+      <div className="flex min-h-[190px] w-full flex-col items-center justify-center bg-[#35B2F5] px-8 py-8 text-center lg:min-h-screen lg:w-1/2">
+        <img
+          src="/C%C3%81LMA%20Logo.png"
+          alt="Logo Fundación CALMA"
+          className="h-[157px] w-[400px] max-w-full object-fill"
+        />
+        <div className="mt-4 flex h-[85px] w-[448px] max-w-full flex-col items-center justify-center">
+          <h1 className="text-2xl font-bold text-white">Mesa de ayuda</h1>
+          <p className="mt-1 text-sm text-white/90">Sistema de tickets</p>
         </div>
       </div>
 
-      <div className="flex w-full flex-col justify-center bg-slate-50 px-6 py-12 lg:w-1/2 lg:px-20">
+      <div className="flex flex-1 flex-col justify-center bg-slate-50 px-6 py-12 lg:w-1/2 lg:px-20">
         <div className="mx-auto w-full max-w-sm">
-          <div className="mb-8 lg:hidden">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-sky-600 text-white">
-                <Ticket size={20} />
-              </div>
-              <p className="text-lg font-bold tracking-tight text-slate-900">CALMA</p>
-            </div>
-          </div>
-
           <h2 className="text-2xl font-semibold tracking-tight text-slate-900">Iniciar sesión</h2>
           <p className="mt-1 text-sm text-slate-500">Acceda con su correo institucional.</p>
           {location.state?.mensaje && (
@@ -110,7 +97,12 @@ export default function Login() {
               </div>
             )}
 
-            <Button type="submit" size="lg" className="w-full" disabled={enviando}>
+            <Button
+              type="submit"
+              size="lg"
+              className="w-full !bg-[#35B2F5] hover:!bg-[#249fe2]"
+              disabled={enviando}
+            >
               {enviando ? 'Ingresando...' : 'Ingresar'}
               {!enviando && <ArrowRight size={16} />}
             </Button>
